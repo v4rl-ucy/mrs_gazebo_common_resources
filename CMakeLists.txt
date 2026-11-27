@@ -21,9 +21,7 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 set(DEPENDENCIES
-  ament_cmake
   rclcpp
-  ros_gz_sim
   std_msgs
   geometry_msgs
   tf2
@@ -31,6 +29,15 @@ set(DEPENDENCIES
   tf2_ros
   Eigen3
 )
+
+find_package(ament_cmake REQUIRED)
+
+find_package(ros_gz_sim QUIET)
+if(NOT ros_gz_sim_FOUND)
+  message(STATUS "ros_gz/ros_gz_sim is not installed. Skipping package build.")
+  ament_package()
+  return()
+endif()
 
 foreach(DEP IN LISTS DEPENDENCIES)
   find_package(${DEP} REQUIRED)
@@ -123,6 +130,7 @@ endif()
 
 ament_export_dependencies(
   ${DEPENDENCIES}
+  ros_gz_sim
 )
 
 ament_environment_hooks("${CMAKE_CURRENT_SOURCE_DIR}/hooks/extend_gz_sim_resource_path.dsv.in")
