@@ -20,23 +20,6 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra)
 endif()
 
-# Choose Gazebo Sim version (gz-simN)
-# Allow override via -DGZ_VERSION or env vars so different ROS/GZ combos can be forced without editing this file again.
-if(NOT DEFINED GZ_VERSION)
-  if(DEFINED ENV{GZ_VERSION})
-    set(GZ_VERSION "$ENV{GZ_VERSION}")
-  elseif(DEFINED ENV{GZ_SIM_VERSION})
-    set(GZ_VERSION "$ENV{GZ_SIM_VERSION}")
-  elseif("$ENV{ROS_DISTRO}" STREQUAL "jazzy")
-    set(GZ_VERSION "8")
-  elseif("$ENV{ROS_DISTRO}" STREQUAL "humble")
-    # This workspace uses Gazebo Harmonic (gz-sim8) with ROS 2 Humble
-    set(GZ_VERSION "8")
-  else()
-    message(FATAL_ERROR "Unsupported ROS/GZ combo. Set -DGZ_VERSION=<N> (e.g. 8 for Harmonic) or export GZ_VERSION/GZ_SIM_VERSION. See https://gazebosim.org/docs/latest/ros_installation/ for valid pairs.")
-  endif()
-endif()
-
 set(DEPENDENCIES
   ament_cmake
   rclcpp
@@ -53,47 +36,21 @@ foreach(DEP IN LISTS DEPENDENCIES)
   find_package(${DEP} REQUIRED)
 endforeach()
 
-# Handle different Gazebo naming conventions
-if(GZ_VERSION STREQUAL "harmonic")
-  # Gazebo Harmonic can be found as either gz-simharmonic or gz-sim8
-  find_package(gz-simharmonic QUIET)
-  if(NOT gz-simharmonic_FOUND)
-    find_package(gz-sim8 QUIET)
-    if(NOT gz-sim8_FOUND)
-      message(WARNING "Neither gz-simharmonic nor gz-sim8 found. Motor model plugin will not be built.")
-      set(BUILD_MOTOR_MODEL FALSE)
-    else()
-      message(STATUS "Found gz-sim8")
-      set(BUILD_MOTOR_MODEL TRUE)
-    endif()
-  else()
-    message(STATUS "Found gz-simharmonic")
-    set(BUILD_MOTOR_MODEL TRUE)
-  endif()
-elseif(GZ_VERSION EQUAL 8)
-  # Try versioned name first (gz-sim8), then fall back to harmonic
-  find_package(gz-sim8 QUIET)
-  if(NOT gz-sim8_FOUND)
-    find_package(gz-simharmonic QUIET)
-    if(NOT gz-simharmonic_FOUND)
-      message(WARNING "Neither gz-sim8 nor gz-simharmonic found. Motor model plugin will not be built.")
-      set(BUILD_MOTOR_MODEL FALSE)
-    else()
-      message(STATUS "Found gz-simharmonic")
-      set(BUILD_MOTOR_MODEL TRUE)
-    endif()
-  else()
-    message(STATUS "Found gz-sim8")
-    set(BUILD_MOTOR_MODEL TRUE)
-  endif()
+# Build the motor model only when a supported Gazebo Sim package is installed.
+find_package(gz-simharmonic QUIET)
+find_package(gz-sim8 QUIET)
+
+if(gz-simharmonic_FOUND)
+  message(STATUS "Found gz-simharmonic")
+  set(BUILD_MOTOR_MODEL TRUE)
+  set(GZ_SIM_TARGET gz-simharmonic)
+elseif(gz-sim8_FOUND)
+  message(STATUS "Found gz-sim8")
+  set(BUILD_MOTOR_MODEL TRUE)
+  set(GZ_SIM_TARGET gz-sim8)
 else()
-  find_package(gz-sim${GZ_VERSION} QUIET)
-  if(NOT gz-sim${GZ_VERSION}_FOUND)
-    message(WARNING "gz-sim${GZ_VERSION} not found. Motor model plugin will not be built.")
-    set(BUILD_MOTOR_MODEL FALSE)
-  else()
-    set(BUILD_MOTOR_MODEL TRUE)
-  endif()
+  message(STATUS "Neither gz-simharmonic nor gz-sim8 found. Skipping motor model plugin build.")
+  set(BUILD_MOTOR_MODEL FALSE)
 endif()
 
 find_package(gz-plugin2 QUIET COMPONENTS register)
@@ -119,7 +76,7 @@ if(BUILD_MOTOR_MODEL)
   )
 
   target_link_libraries(MrsGazeboCommonResources_MulticopterMotorModel
-    $<IF:$<TARGET_EXISTS:gz-simharmonic>,gz-simharmonic,$<IF:$<TARGET_EXISTS:gz-sim8>,gz-sim8,>>
+    ${GZ_SIM_TARGET}
     gz-plugin2::register
   )
 else()
@@ -153,18 +110,16 @@ ament_export_include_directories(
   include
 )
 
-ament_export_libraries(
-  MrsGazeboCommonResources_MulticopterMotorModel
-)
+if(BUILD_MOTOR_MODEL)
+  ament_export_libraries(
+    MrsGazeboCommonResources_MulticopterMotorModel
+  )
 
-ament_target_dependencies(MrsGazeboCommonResources_MulticopterMotorModel
-  rclcpp
-)
-
-install(
-  TARGETS MrsGazeboCommonResources_MulticopterMotorModel
-  LIBRARY DESTINATION lib/${PROJECT_NAME}
-)
+  install(
+    TARGETS MrsGazeboCommonResources_MulticopterMotorModel
+    LIBRARY DESTINATION lib/${PROJECT_NAME}
+  )
+endif()
 
 ament_export_dependencies(
   ${DEPENDENCIES}
